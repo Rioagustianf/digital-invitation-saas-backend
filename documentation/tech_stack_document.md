@@ -1,90 +1,107 @@
-# Tech Stack Document
+# Digital Invitation SaaS – Tech Stack Document
 
-This document explains the key technologies chosen for the **codeguide-starter** project. It’s written in everyday language so anyone—technical or not—can understand why each tool was picked and how it supports the application.
+This document explains, in plain language, the technology choices behind the Digital Invitation SaaS project. It describes how each piece of the stack works and why we picked it, so anyone can understand how the application is built and maintained.
 
-## 1. Frontend Technologies
-The frontend is everything the user sees and interacts with. For this project, we’ve used:
+## Frontend Technologies
+We separate the user interface from the backend, building a dedicated frontend that talks to our Express API.
 
-- **Next.js (App Router)**
-  - A React framework that makes page routing, server-side rendering, and API routes very simple.
-  - Enhances user experience by pre-rendering pages on the server or at build time, leading to faster initial load.
-- **React 18**
-  - The underlying library for building user interfaces with reusable components.
-  - Provides a smooth, interactive experience thanks to its virtual DOM and modern hooks.
-- **TypeScript**
-  - A superset of JavaScript that adds types (labels for data).
-  - Helps catch errors early during development and makes the code easier to maintain.
-- **CSS (globals.css & theme.css)**
-  - **globals.css** applies base styles (fonts, colors, resets) across the entire app.
-  - **dashboard/theme.css** defines the look and feel specific to the dashboard area.
-  - This separation keeps styles organized and avoids accidental style conflicts.
+- React (with Next.js)
+  - Provides a component-based approach for building interactive web pages.
+  - Next.js adds server-side rendering and easy page routing, improving load times and SEO.
+- Shadcn UI
+  - A set of pre-built, accessible React components (buttons, forms, modals).
+  - Ensures a consistent look and feel across the app without building everything from scratch.
+- Tailwind CSS
+  - A utility-first styling framework that lets us apply design rules (colors, spacing, typography) right in our markup.
+  - Speeds up design work and keeps styles consistent.
+- Theme Management
+  - Supports light, dark, and system themes stored per user.
+  - Allows users to pick their preferred look and have it remembered across sessions.
 
-By combining these tools, we have a clear structure (Next.js folders for pages and layouts), safer code (TypeScript), and flexible styling with vanilla CSS.
+## Backend Technologies
+The backend powers authentication, data storage, business logic, and external integrations.
 
-## 2. Backend Technologies
-The backend handles data, user accounts, and the logic behind the scenes. Our choices here are:
+- Node.js with Express.js
+  - A lightweight server framework that handles HTTP requests and routes them to the right logic.
+  - Express middleware makes it easy to plug in authentication, validation, and error handling.
+- TypeScript
+  - Adds static typing to JavaScript, catching many errors at build time instead of at runtime.
+  - Works end-to-end—from data schema definitions to API responses—ensuring consistency.
+- Supabase Auth (built on PostgreSQL)
+  - Manages user sign-up, sign-in, password resets, and JWT token issuance.
+  - Provides secure, out-of-the-box authentication flows without building them from scratch.
+- Supabase PostgreSQL
+  - A fully managed, scalable relational database to store users, invitations, events, guests, and payments.
+  - Offers built-in backups, monitoring, and easy connection strings for our code.
+- Drizzle ORM
+  - A TypeScript-friendly library for defining database schemas and running queries in a type-safe way.
+  - Ensures our database models and code remain in sync, reducing mistakes.
+- Redis (via ioredis)
+  - An in-memory data store used as a cache to speed up frequent lookups (e.g., public invitation details).
+  - Reduces load on the primary database and improves response times.
+- Project Structure
+  - `routes/`: Defines URL paths (e.g., `/api/invitations`, `/api/payments`).
+  - `controllers/`: Contains the code that processes requests and prepares responses.
+  - `services/`: Encapsulates business logic (e.g., talking to Xendit, caching with Redis).
+  - `middleware/`: Handles authentication checks, input validation, and error formatting.
+  - `db/`: Holds Drizzle ORM setup and schema definitions.
+  - `config/`: Central place for environment-based settings (database URLs, API keys).
 
-- **Next.js API Routes**
-  - Allows us to write server-side code (`route.ts` files) alongside our frontend in the same project.
-  - Runs on Node.js, so we can handle requests like sign-up, sign-in, and data fetching in one place.
-- **Node.js Runtime**
-  - The JavaScript environment on the server that executes our API routes.
-- **bcrypt** (npm package)
-  - A library for hashing passwords securely before storing them.
-  - Ensures that even if someone got access to our data, raw passwords aren’t visible.
-- **(Optional) NextAuth.js or JWT**
-  - While this starter kit shows a custom authentication flow, it can easily integrate services like NextAuth.js for email-based login or JWT (JSON Web Tokens) for stateless sessions.
+## Infrastructure and Deployment
+We chose reliable hosting, version control, and automated deployment to keep the application safe and up-to-date.
 
-These components work together to receive user credentials, verify or store them securely, manage sessions or tokens, and deliver protected data back to the frontend.
+- Git & GitHub
+  - Version control system to track code changes, collaborate, and roll back if needed.
+- GitHub Actions (CI/CD)
+  - Automatically runs tests, linting, and builds on every pull request or merge.
+  - Deploys successful changes to our staging or production environments.
+- Docker (optional for backend)
+  - Containerizes the Express app for consistent environments across development, testing, and production.
+  - Ensures "it works on my machine" disappears.
+- Hosting Platforms
+  - Frontend: Vercel (designed for Next.js) for automatic builds and global edge caching.
+  - Backend: Cloud provider (AWS ECS, Heroku, or DigitalOcean App Platform) running Docker containers or native Node.js.
+  - Supabase provides the managed database and authentication service, reducing operational overhead.
 
-## 3. Infrastructure and Deployment
-Infrastructure covers where and how we host the app, as well as how changes get delivered:
+## Third-Party Integrations
+These services extend our core functionality without reinventing the wheel.
 
-- **Git & GitHub**
-  - Version control system (Git) and remote hosting (GitHub) keep track of all code changes and allow team collaboration.
-- **Vercel (or Netlify)**
-  - A popular hosting service optimized for Next.js, with one-click deployments and global content delivery.
-  - Automatically rebuilds and deploys the site whenever code is pushed to the main branch.
-- **GitHub Actions (CI/CD)**
-  - Automates tasks like linting (ESLint), formatting (Prettier), and running any tests you add.
-  - Ensures that only clean, tested code goes live.
+- Xendit Payment Gateway
+  - Processes payments, generates invoices, and sends webhooks on payment updates.
+  - We created a dedicated payment service module and Express endpoints (e.g., `/api/payments/invoice`, `/api/webhooks/xendit`).
+- Supabase (Auth & Database)
+  - Combines user management and a managed PostgreSQL database in one platform.
+  - Offers SDKs for both client (frontend) and server (backend) use.
+- Redis
+  - Provides ultra-fast caching for frequent reads (e.g., public invitation pages) to lower database costs.
 
-Together, these tools provide a reliable, scalable setup where every code change is tested and deployed quickly, with minimal manual work.
+## Security and Performance Considerations
+We implemented multiple layers of security and speed optimizations to protect user data and deliver a smooth experience.
 
-## 4. Third-Party Integrations
-While this starter kit is minimal by design, it already includes or can easily add:
+- Authentication & Authorization
+  - Supabase Auth issues JWTs that Express middleware verifies on each request.
+  - Protected routes ensure only logged-in users can perform actions like creating invitations.
+- Input Validation
+  - We use a schema validation library (e.g., Zod) to check all incoming data, blocking malicious or malformed inputs.
+- Centralized Error Handling
+  - Express middleware captures errors, logs them, and returns a consistent response format to the client.
+- HTTPS Everywhere
+  - All connections (frontend ↔ backend ↔ Supabase) occur over HTTPS to encrypt data in transit.
+- Caching Strategy with Redis
+  - Before hitting the database, the app checks Redis for cached data.
+  - Cache entries have a configurable Time-To-Live (TTL) to balance freshness and performance.
+- Type Safety
+  - TypeScript and Drizzle ORM guarantee that our database models, API inputs, and outputs match, preventing runtime mismatches.
 
-- **bcrypt**
-  - For secure password hashing (included as an npm dependency).
-- **NextAuth.js** (optional)
-  - A full-featured authentication library supporting email/password, OAuth, and more.
-- **Sentry or LogRocket** (optional)
-  - For real-time error tracking and performance monitoring in production.
+## Conclusion and Overall Tech Stack Summary
+We chose this stack to meet our goals of security, performance, and developer productivity:
 
-These integrations help extend the app’s capabilities without building every feature from scratch.
+- **Frontend**: Next.js + React + Shadcn UI + Tailwind ensures a fast, responsive user interface with consistent styling.
+- **Backend**: Express.js + TypeScript powers a modular, maintainable API layer.
+- **Authentication & Data**: Supabase Auth + PostgreSQL delivers secure user management and reliable data storage.
+- **Data Layer**: Drizzle ORM brings type safety from database to code.
+- **Caching**: Redis boosts performance for high-traffic endpoints.
+- **Payments**: Xendit handles invoicing and payment status updates without building a payment engine ourselves.
+- **Deployment**: GitHub Actions, Docker, and managed cloud services streamline releases and keep environments consistent.
 
-## 5. Security and Performance Considerations
-We’ve baked in several measures to keep users safe and the app running smoothly:
-
-Security:
-- Passwords are never stored in plain text—bcrypt hashes them with a random salt.
-- API routes can implement CSRF protection and input validation to block malicious requests.
-- Session tokens or cookies are marked secure and HttpOnly to prevent theft via JavaScript.
-
-Performance:
-- Server-side rendering (SSR) and static site generation (SSG) in Next.js deliver pages faster.
-- Code splitting and lazy-loaded components ensure users only download what they need.
-- Global CSS and theme files are small and cached by the browser for quick repeat visits.
-
-These strategies work together to give users a fast, secure experience every time.
-
-## 6. Conclusion and Overall Tech Stack Summary
-In building **codeguide-starter**, we chose technologies that:
-
-- Align with modern web standards (Next.js, React, TypeScript).
-- Provide a clear, file-based project structure for rapid onboarding.
-- Offer built-in support for server-side rendering, API routes, and static assets.
-- Emphasize security through password hashing, session management, and safe defaults.
-- Enable easy scaling and future enhancements via modular code and optional integrations.
-
-This stack strikes a balance between simplicity for newcomers and flexibility for experienced teams. It accelerates development of a secure authentication flow and a polished dashboard, while leaving room to plug in databases, test suites, and advanced features as the project grows.
+This combination offers a scalable, secure, and easy-to-maintain foundation for a digital invitation SaaS application, letting us focus on building features rather than reinventing infrastructure.

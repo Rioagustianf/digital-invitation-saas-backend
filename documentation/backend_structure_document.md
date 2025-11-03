@@ -1,179 +1,211 @@
 # Backend Structure Document
 
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
-
 ## 1. Backend Architecture
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+Our backend is built as a modular, TypeScript-based Express.js application. Key design patterns and frameworks:
 
-- **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
+- **Modular structure**: Separate folders for routes, controllers, services, middleware, and database configuration.
+- **Express.js**: Lightweight web framework handling HTTP requests and routing.
+- **Drizzle ORM**: Provides type-safe database models and queries on top of PostgreSQL.
+- **Dependency Injection** (via simple factory functions): Controllers depend on service modules for business logic, improving testability and maintainability.
 
-- **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
-
-- **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+How this supports our goals:
+- **Scalability**: Stateless Express servers can be run behind a load balancer and scaled horizontally. Redis and CDN reduce load on primary data store.
+- **Maintainability**: Clear separation of concerns (routing vs. business logic vs. data access) makes it easy to update or replace components.
+- **Performance**: Redis caching for frequently accessed reads; Drizzle ORM generates optimized SQL queries. Asynchronous controllers ensure non-blocking I/O.
 
 ## 2. Database Management
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+We use **Supabase PostgreSQL** as our main data store, accessed through Drizzle ORM, supplemented by **Redis** for caching:
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
+- PostgreSQL (SQL):
+  - Hosted and managed by Supabase.
+  - ACID-compliant, relational data model.
+  - Backup, replication, and point-in-time recovery managed by Supabase.
+- Drizzle ORM:
+  - Defines schema in TypeScript and auto-generates migrations.
+  - Enforces type safety between code and database.
+- Redis (NoSQL key-value):
+  - Managed Redis instance (e.g., Redis Labs or AWS ElastiCache).
+  - Caches public invitation details, session data, and other read-heavy queries.
 
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+Data management practices:
+- **Migrations**: Versioned schema changes via Drizzle migration scripts.
+- **Indexing**: Foreign keys and frequently filtered columns (e.g., invitation code) are indexed.
+- **Connection pooling**: Drizzle uses a pooled client to manage database connections efficiently.
 
 ## 3. Database Schema
 
-### Human-Readable Format
+Below is a high-level, human-readable overview, followed by SQL definitions for the PostgreSQL schema.
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
+### Schema Overview (Tables and Relationships)
+- **users**: Registered accounts with authentication metadata.
+- **invitations**: Digital invitations created by users.
+- **events**: Events tied to invitations (date, time, location).
+- **guests**: Recipients of invitations, linked to a specific invitation.
+- **payments**: Records of invoices and payment statuses via Xendit.
 
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
-
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
-
-### SQL Schema (PostgreSQL)
-```sql
--- Users table
-CREATE TABLE users (
-  id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+### PostgreSQL Schema (SQL)
+```
+-- Users table (Supabase links directly to auth.users, but we mirror key profile fields)
+CREATE TABLE IF NOT EXISTS users (
+  id              UUID PRIMARY KEY,
+  email           TEXT NOT NULL UNIQUE,
+  full_name       TEXT,
+  theme_preference TEXT DEFAULT 'system',
+  created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Sessions table
-CREATE TABLE sessions (
-  id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- Invitations table
+CREATE TABLE IF NOT EXISTS invitations (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title         TEXT NOT NULL,
+  description   TEXT,
+  access_code   TEXT UNIQUE,
+  is_public     BOOLEAN DEFAULT FALSE,
+  created_at    TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at    TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
-  id SERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- Events table (one per invitation)
+CREATE TABLE IF NOT EXISTS events (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invitation_id  UUID NOT NULL REFERENCES invitations(id) ON DELETE CASCADE,
+  start_time     TIMESTAMP WITH TIME ZONE NOT NULL,
+  end_time       TIMESTAMP WITH TIME ZONE,
+  location       TEXT,
+  address        TEXT
 );
-```  
+
+-- Guests table (invitee details)
+CREATE TABLE IF NOT EXISTS guests (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invitation_id  UUID NOT NULL REFERENCES invitations(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL,
+  email          TEXT,
+  rsvp_status    TEXT CHECK (rsvp_status IN ('pending','accepted','declined')) DEFAULT 'pending',
+  created_at     TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Payments table (Xendit invoices)
+CREATE TABLE IF NOT EXISTS payments (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          UUID NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+  invitation_id    UUID REFERENCES invitations(id) ON DELETE SET NULL,
+  xendit_invoice_id TEXT NOT NULL,
+  amount           NUMERIC(10,2) NOT NULL,
+  currency         TEXT DEFAULT 'IDR',
+  status           TEXT CHECK (status IN ('pending','paid','expired','failed')) DEFAULT 'pending',
+  created_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+```
 
 ## 4. API Design and Endpoints
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+We follow a RESTful approach. Every endpoint lives under `/api` and uses JSON for requests and responses. Key route groups:
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
+- **Authentication** (`/api/auth`)
+  - POST `/signup`: Create a new user via Supabase Auth.
+  - POST `/signin`: Exchange credentials for a JWT.
+  - POST `/signout`: Revoke or clear client session.
 
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+- **Invitations** (`/api/invitations`)
+  - GET `/` : List current user’s invitations.
+  - POST `/` : Create a new invitation.
+  - GET `/:id` : Fetch invitation details (public or private).
+  - PATCH `/:id` : Update invitation metadata.
+  - DELETE `/:id` : Remove invitation.
+
+- **Events** (`/api/events`)
+  - POST `/` : Add event date/time to an invitation.
+  - PATCH `/:id` : Update event details.
+  - DELETE `/:id` : Remove an event.
+
+- **Guests** (`/api/guests`)
+  - POST `/` : Add a guest to an invitation.
+  - PATCH `/:id` : Update RSVP status.
+  - DELETE `/:id` : Remove a guest.
+
+- **Payments** (`/api/payments`)
+  - POST `/invoice` : Create an invoice in Xendit.
+  - GET `/:invoiceId` : Check invoice status.
+  - POST `/webhooks/xendit` : Receive payment updates from Xendit.
+
+Each route uses:  
+- **Middleware** for JWT validation (Supabase Admin SDK).  
+- **Input validation** (Zod schemas) to sanitize and type-check payloads.  
+- **Error-handling middleware** for consistent 4xx/5xx responses.
 
 ## 5. Hosting Solutions
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+Our infrastructure leverages managed and reliable cloud services:
 
-- **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+- **Express API**: Hosted on AWS Elastic Container Service (ECS) with Fargate tasks, or alternatives like Heroku or Digital Ocean App Platform.
+- **PostgreSQL**: Managed by Supabase, with built-in backups, scaling, and security.
+- **Redis**: Managed Redis instance (e.g., Redis Labs or AWS ElastiCache).
+
+Benefits:
+- **Reliability**: Fargate and Supabase both offer multi-AZ deployments and automated failover.
+- **Scalability**: Auto-scaling groups for ECS tasks; Supabase scales the database vertically or horizontally.
+- **Cost-effectiveness**: Pay-as-you-go on cloud resources; removes overhead of self-managing servers.
 
 ## 6. Infrastructure Components
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
+- **Load Balancer**: AWS Application Load Balancer distributes traffic across Express containers.
+- **Redis Cache**: Sits between API and database for read-heavy endpoints; reduces latency and DB load.
+- **CDN**: Cloudflare or AWS CloudFront for serving static assets and public invitation pages.
+- **CI/CD Pipeline**: GitHub Actions or GitLab CI builds Docker images, runs tests, and deploys to ECS.
+- **Environment Variables**: Centralized via AWS Parameter Store or Secrets Manager; includes Supabase URL, keys, Xendit API keys, Redis URL.
 
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
-
-- **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
-
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
-
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+These components work in concert to ensure high availability, low latency, and rapid deployment.
 
 ## 7. Security Measures
 
-- **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
-
-- **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
-
-- **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
+- **Authentication & Authorization**:
+  - Supabase Auth issues JWTs. Express middleware verifies tokens on each protected route.
+  - Role-based checks when needed (e.g., only invitation owner can edit/delete).
+- **Data Encryption**:
+  - HTTPS/TLS enforced at load balancer.
+  - PostgreSQL data encrypted at rest by Supabase.
+- **Input Validation**:
+  - Zod schemas validate and sanitize all incoming JSON.
+- **HTTP Security Headers**:
+  - Helmet middleware sets security headers (CSP, HSTS, XSS protection).
+- **Webhooks**:
+  - Xendit webhook requests are verified via signature headers to prevent spoofing.
+- **Secrets Management**:
+  - Environment variables stored securely; no secrets in code.
 
 ## 8. Monitoring and Maintenance
 
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
-
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
-
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
-
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
+- **Logging**:
+  - Structured logs (JSON) sent to CloudWatch or Datadog.
+  - Track request latency, error rates, and custom business metrics (invoices created).
+- **Metrics & Alerts**:
+  - Prometheus + Grafana or Datadog for real-time dashboards.
+  - Alerts on high error rates, CPU/memory thresholds, Redis cache misses, or DB connection issues.
+- **Backups & Migrations**:
+  - Supabase automated daily backups; manual restores available.
+  - Drizzle migrations run at deploy time; rollback scripts tested in staging.
+- **Dependency Updates**:
+  - Dependabot or Renovate automates patch PRs.
+  - Regular review of major version upgrades in development window.
 
 ## 9. Conclusion and Overall Backend Summary
 
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+This backend combines a modular Express.js application with a type-safe Drizzle ORM layer on Supabase PostgreSQL, enhanced by Redis caching and Xendit payment integration. Our architecture is:
+
+- **Scalable**: Stateless services and managed infrastructure let us grow seamlessly.
+- **Maintainable**: Clear project structure, type safety, and CI/CD ensure rapid feature development and safe deployments.
+- **Performant**: Redis cache, CDN distribution, and optimized queries keep user-facing operations snappy.
+- **Secure**: End-to-end encryption, JWT-based auth, input validation, and secure secret storage protect user data.
+
+Unique aspects:
+- **Drizzle ORM** for a completely type-driven database layer.
+- **Supabase Auth** integration for seamless user management.
+- **Xendit** payment gateway embedded via well-defined service modules.
+- **Redis caching** strategy for public invitation pages, balancing cost and speed.
+
+Together, these components deliver a robust, user-centric digital invitation SaaS backend that aligns perfectly with the project’s goals and ensures a smooth developer and user experience.
