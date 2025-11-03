@@ -1,116 +1,151 @@
-# Security Guidelines for codeguide-starter
+# Security Guidelines for Digital Invitation SaaS Backend
 
-This document defines mandatory security principles and implementation best practices tailored to the **codeguide-starter** repository. It aligns with Security-by-Design, Least Privilege, Defense-in-Depth, and other core security tenets. All sections reference specific areas of the codebase (e.g., `/app/api/auth/route.ts`, CSS files, environment configuration) to ensure practical guidance.
-
----
-
-## 1. Security by Design
-
-• Embed security from day one: review threat models whenever adding new features (e.g., new API routes, data fetching).
-• Apply “secure defaults” in Next.js configuration (`next.config.js`), enabling strict mode and disabling debug flags in production builds.
-• Maintain a security checklist in your PR template to confirm that each change has been reviewed against this guideline.
+This document defines security best practices tailored to the **digital-invitation-saas-backend** using Express.js, Supabase (Auth & PostgreSQL), Drizzle ORM, Redis, and Xendit. Follow these guidelines to ensure a robust, secure, and compliant application.
 
 ---
 
-## 2. Authentication & Access Control
+## 1. Authentication & Access Control
 
-### 2.1 Password Storage
-- Use **bcrypt** (or Argon2) with a per-user salt to hash passwords in `/app/api/auth/route.ts`.
-- Enforce a strong password policy on both client and server: minimum 12 characters, mixed case, numbers, and symbols.
+### 1.1 Supabase Auth Integration
+- Use Supabase Auth for user sign-up, sign-in, password policies, and JWT issuance.  
+- Enforce strong passwords: minimum 12 characters with complexity (uppercase, lowercase, digits, symbols).  
+- Enable Multi-Factor Authentication (MFA) for administrative or high-privilege accounts.  
 
-### 2.2 Session Management
-- Issue sessions via Secure, HttpOnly, SameSite=strict cookies. Do **not** expose tokens to JavaScript.
-- Implement absolute and idle timeouts. For example, invalidate sessions after 30 minutes of inactivity.
-- Protect against session fixation by regenerating session IDs after authentication.
+### 1.2 JWT Verification in Express
+- Employ Supabase Admin SDK to validate incoming JWTs in an Express middleware.  
+- Enforce `exp` (expiration) and `aud` (audience) checks on tokens.  
+- Reject tokens signed with insecure algorithms (e.g., “none”).  
 
-### 2.3 Brute-Force & Rate Limiting
-- Apply rate limiting at the API layer (e.g., using `express-rate-limit` or Next.js middleware) on `/api/auth` to throttle repeated login attempts.
-- Introduce exponential backoff or temporary lockout after N failed attempts.
+### 1.3 Role-Based Access Control (RBAC)
+- Define roles (e.g., `user`, `admin`, `guest`) in the database or via custom claims.  
+- Authorize each protected route by checking the user’s role server-side before performing actions.  
+- Apply Least Privilege: grant only the minimum permissions needed for each role.  
 
-### 2.4 Role-Based Access Control (Future)
-- Define user roles in your database model (e.g., `role = 'user' | 'admin'`).
-- Enforce server-side authorization checks in every protected route (e.g., in `dashboard/layout.tsx` loader functions).
-
----
-
-## 3. Input Handling & Processing
-
-### 3.1 Validate & Sanitize All Inputs
-- On **client** (`sign-up/page.tsx`, `sign-in/page.tsx`): perform basic format checks (email regex, password length).
-- On **server** (`/app/api/auth/route.ts`): re-validate inputs with a schema validator (e.g., `zod`, `Joi`).
-- Reject or sanitize any unexpected fields to prevent injection attacks.
-
-### 3.2 Prevent Injection
-- If you introduce a database later, always use parameterized queries or an ORM (e.g., Prisma) rather than string concatenation.
-- Avoid dynamic `eval()` or template rendering with unsanitized user input.
-
-### 3.3 Safe Redirects
-- When redirecting after login or logout, validate the target against an allow-list to prevent open redirects.
+### 1.4 Secure Session Management
+- For any session cookies, set attributes: `HttpOnly`, `Secure`, `SameSite=Strict`.  
+- Implement idle and absolute session timeouts; provide logout endpoints that revoke refresh tokens.  
+- Protect against session fixation by issuing a new session identifier after privilege elevation.  
 
 ---
 
-## 4. Data Protection & Privacy
+## 2. Input Handling & Output Encoding
 
-### 4.1 Encryption & Secrets
-- Enforce HTTPS/TLS 1.2+ for all front-end ↔ back-end communications.
-- Never commit secrets—use environment variables and a secrets manager (e.g., AWS Secrets Manager, Vault).
+### 2.1 Server-Side Validation
+- Use a schema validation library (e.g., Zod or Joi) for every request body, query parameter, and header.  
+- Never rely on client-side validation; reject or sanitize invalid inputs on the server.  
 
-### 4.2 Sensitive Data Handling
-- Do ​not​ log raw passwords, tokens, or PII in server logs. Mask or redact any user identifiers.
-- If storing PII in `data.json` or a future database, classify it and apply data retention policies.
+### 2.2 Prevent Injection Attacks
+- Interact with Supabase PostgreSQL exclusively through Drizzle ORM’s prepared statements to avoid SQL injection.  
+- Sanitize and escape any dynamic data in raw SQL queries if unavoidable.  
 
----
+### 2.3 Cross-Site Scripting (XSS)
+- Encode untrusted data before returning it in HTML responses or templates.  
+- For any user-generated HTML content, use a sanitization library (e.g., DOMPurify).  
 
-## 5. API & Service Security
-
-### 5.1 HTTPS Enforcement
-- In production, redirect all HTTP traffic to HTTPS (e.g., via Vercel’s redirect rules or custom middleware).
-
-### 5.2 CORS
-- Configure `next.config.js` or API middleware to allow **only** your front-end origin (e.g., `https://your-domain.com`).
-
-### 5.3 API Versioning & Minimal Exposure
-- Version your API routes (e.g., `/api/v1/auth`) to handle future changes without breaking clients.
-- Return only necessary fields in JSON responses; avoid leaking internal server paths or stack traces.
+### 2.4 Secure File Uploads (If Applicable)
+- Validate file type, size, and content against an allow-list.  
+- Store files outside the webroot or in a secure object storage with restricted permissions.  
+- Sanitize filenames and prevent path traversal.  
 
 ---
 
-## 6. Web Application Security Hygiene
+## 3. Data Protection & Privacy
 
-### 6.1 CSRF Protection
-- Use anti-CSRF tokens for any state-changing API calls. Integrate Next.js CSRF middleware or implement synchronizer tokens stored in cookies.
+### 3.1 Encryption In Transit & At Rest
+- Enforce TLS 1.2+ for all inbound and outbound HTTP/HTTPS connections.  
+- Ensure Supabase database connections use SSL/TLS.  
 
-### 6.2 Security Headers
-- In `next.config.js` (or a custom server), add these headers:
-  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
-  - `X-Content-Type-Options: nosniff`
-  - `X-Frame-Options: DENY`
-  - `Referrer-Policy: no-referrer-when-downgrade`
-  - `Content-Security-Policy`: restrict script/style/src to self and trusted CDNs.
+### 3.2 Sensitive Data Handling
+- Do not store PII or sensitive fields in plaintext.  
+- Utilize Supabase’s row-level security (RLS) to restrict data access per user.  
+- Mask or truncate PII in logs and error messages.  
 
-### 6.3 Secure Cookies
-- Set `Secure`, `HttpOnly`, `SameSite=Strict` on all cookies. Avoid storing sensitive data in `localStorage`.
+### 3.3 Secret Management
+- Store all API keys (Supabase service role key, Xendit secret key, Redis credentials) in a secure vault (e.g., AWS Secrets Manager, HashiCorp Vault).  
+- Reference secrets via environment variables; do not commit them to source control.  
 
-### 6.4 Prevent XSS
-- Escape or encode all user-supplied data in React templates. Avoid `dangerouslySetInnerHTML` unless content is sanitized.
-
----
-
-## 7. Infrastructure & Configuration Management
-
-- Harden your hosting environment (e.g., Vercel/Netlify) by disabling unnecessary endpoints (GraphQL/GraphiQL playgrounds in production).
-- Rotate secrets and API keys regularly via your secrets manager.
-- Maintain minimal privileges: e.g., database accounts should only have read/write on required tables.
-- Keep Node.js, Next.js, and all system packages up to date.
+### 3.4 Database Security
+- Grant the database user only required privileges (SELECT, INSERT, UPDATE, DELETE).  
+- Rotate database credentials regularly.  
 
 ---
 
-## 8. Dependency Management
+## 4. API & Service Security
 
-- Commit and maintain `package-lock.json` to guarantee reproducible builds.
-- Integrate a vulnerability scanner (e.g., GitHub Dependabot, Snyk) to monitor and alert on CVEs in dependencies.
-- Trim unused packages; each added library increases the attack surface.
+### 4.1 HTTPS & HSTS
+- Serve all Express endpoints over HTTPS; use HSTS header to enforce secure connections.  
+
+### 4.2 Rate Limiting & Throttling
+- Implement IP-based and user-based rate limits (e.g., `express-rate-limit`) on authentication and payment endpoints to mitigate brute-force and DoS attacks.  
+
+### 4.3 CORS Configuration
+- Restrict CORS to trusted frontend origins.  
+- Avoid using wildcard (`*`) origins for credentialed requests.  
+
+### 4.4 Payment Webhook Security (Xendit)
+- Validate webhook signatures using Xendit’s secret.  
+- Respond with minimal data; verify event authenticity before updating records.  
+
+### 4.5 API Versioning
+- Prefix routes with a version (e.g., `/api/v1/invitations`) to support seamless upgrades.  
 
 ---
 
-Adherence to these guidelines will ensure that **codeguide-starter** remains secure, maintainable, and resilient as it evolves. Regularly review and update this document to reflect new threats and best practices.
+## 5. Web Application Security Hygiene
+
+### 5.1 Security Headers
+Use middleware (e.g., Helmet) to enforce:
+- Content-Security-Policy (CSP) restricting scripts, styles, and frames.  
+- X-Content-Type-Options: `nosniff`.  
+- X-Frame-Options: `DENY` (or `SAMEORIGIN`).  
+- Referrer-Policy: `strict-origin-when-cross-origin`.
+
+### 5.2 CSRF Protection
+- For any state-changing form endpoints, implement anti-CSRF tokens.  
+- If your frontend uses JWTs in headers, CSRF risk is reduced but still consider protections for cookie-based authentication.  
+
+### 5.3 Secure Client-Side Storage
+- Avoid storing sensitive tokens in `localStorage`.  
+- Use short-lived access tokens and refresh them securely via HTTP-only cookies or a secure in-app memory store.  
+
+---
+
+## 6. Infrastructure & Configuration Management
+
+### 6.1 Environment Hardening
+- Disable unused ports and services on the host or container.  
+- Change all default credentials on servers and services.  
+
+### 6.2 TLS/SSL Configuration
+- Use certificates from a trusted CA (e.g., Let's Encrypt).  
+- Disable weak protocol versions (SSLv3, TLS 1.0/1.1) and cipher suites.  
+
+### 6.3 Logging & Monitoring
+- Avoid logging sensitive information (passwords, full JWTs).  
+- Centralize logs in a secure, access-controlled system.  
+- Set up alerts for anomalous behavior (e.g., spikes in failed logins).  
+
+### 6.4 Error Handling & Fail Securely
+- Implement a global error-handling middleware that returns generic error messages (no stack traces).  
+- Ensure partial failures do not leak data or leave resources in an inconsistent state.  
+
+---
+
+## 7. Dependency Management
+
+- Use a lockfile (`package-lock.json`) to pin dependency versions.  
+- Regularly run an SCA tool (e.g., `npm audit`, Snyk) to detect vulnerabilities.  
+- Keep dependencies up to date, especially security-critical libraries (Express, Drizzle ORM, Redis clients).  
+- Minimize the use of third-party packages; vet all new dependencies for maintenance and security posture.  
+
+---
+
+## 8. Additional Security Considerations
+
+- **Testing & CI/CD Security**: Integrate automated tests for security (e.g., linting, vulnerability scanning) into your CI pipeline.  
+- **Backup & Recovery**: Encrypt database backups and store them off-site. Periodically test recovery procedures.  
+- **GDPR/CCPA Compliance**: Provide users with mechanisms to delete or export their personal data.  
+- **Periodic Security Reviews**: Schedule regular code reviews and penetration tests to uncover vulnerabilities early.  
+
+
+Adherence to these guidelines will help ensure that the Digital Invitation SaaS backend remains secure, reliable, and trustworthy by design. Regularly revisit and update these practices as your application evolves and new threats emerge.

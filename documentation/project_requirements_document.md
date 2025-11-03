@@ -1,117 +1,145 @@
-# Project Requirements Document: codeguide-starter
-
----
+# Project Requirements Document (PRD)
 
 ## 1. Project Overview
 
-The **codeguide-starter** project is a boilerplate web application that provides a ready-made foundation for any web project requiring secure user authentication and a post-login dashboard. It sets up the common building blocks—sign-up and sign-in pages, API routes to handle registration and login, and a simple dashboard interface driven by static data. By delivering this skeleton, it accelerates development time and ensures best practices are in place from day one.
+This project is a backend service for a **Digital Invitation SaaS**. It exposes a set of RESTful APIs for user authentication, invitation and event management, guest lists, payment processing, and public invitation viewing. The backend is built with **Express.js**, uses **Supabase Auth** for user management, **Supabase PostgreSQL** via **Drizzle ORM** for data storage, **Redis** for caching, and the **Xendit** payment gateway for handling invoices and subscriptions.
 
-This starter kit is being built to solve the friction developers face when setting up repeated common tasks: credential handling, session management, page routing, and theming. Key objectives include: 1) delivering a fully working authentication flow (registration & login), 2) providing a gated dashboard area upon successful login, 3) establishing a clear, maintainable project structure using Next.js and TypeScript, and 4) demonstrating a clean theming approach with global and section-specific CSS. Success is measured by having an end-to-end login journey in under 200 lines of code and zero runtime type errors.
+The service will power a separate frontend client (React, Next.js, or mobile) to deliver a polished invitation-making experience. Key objectives include: secure and reliable user authentication, scalable invitation CRUD operations, real-time payment handling with Xendit, and sub-200ms response times for public invitation lookups via Redis caching. Success is measured by uptime (99.9%), average API response times (<200ms), and error rates (<1%).
 
 ---
 
 ## 2. In-Scope vs. Out-of-Scope
 
 ### In-Scope (Version 1)
-- User registration (sign-up) form with validation
-- User login (sign-in) form with validation
-- Next.js API routes under `/api/auth/route.ts` handling:
-  - Credential validation
-  - Password hashing (e.g., bcrypt)
-  - Session creation or JWT issuance
-- Protected dashboard pages under `/dashboard`:
-  - `layout.tsx` wrapping dashboard content
-  - `page.tsx` rendering static data from `data.json`
-- Global application layout in `/app/layout.tsx`
-- Basic styling via `globals.css` and `dashboard/theme.css`
-- TypeScript strict mode enabled
+- User sign-up, sign-in, password resets via Supabase Auth.  
+- Protected API endpoints with JWT validation middleware.  
+- CRUD operations for **Events**, **Invitations**, and **Guests**.  
+- Payment integration: create invoices, handle Xendit webhooks, record payment status.  
+- Public invitation retrieval endpoints, cached in Redis.  
+- Drizzle ORM schema definitions and migrations for core tables.  
+- Centralized error handling and input validation (e.g., Zod).  
+- Basic API documentation (OpenAPI/Swagger).  
 
-### Out-of-Scope (Later Phases)
-- Integration with a real database (PostgreSQL, MongoDB, etc.)
-- Advanced authentication flows (password reset, email verification, MFA)
-- Role-based access control (RBAC)
-- Multi-tenant or white-label theming
-- Unit, integration, or end-to-end testing suites
-- CI/CD pipeline and production deployment scripts
+### Out-of-Scope (Phase 1)
+- Frontend/UI implementation (to be handled separately).  
+- Email or SMS distribution of invitations.  
+- Advanced analytics or usage metrics dashboard.  
+- Multi-tenant billing plans beyond per-invoice payments.  
+- Localization or multi-language support.  
+- A/B testing, feature flags, or experimentation frameworks.
 
 ---
 
 ## 3. User Flow
 
-A new visitor lands on the root URL and sees a welcome page with options to **Sign Up** or **Sign In**. If they choose Sign Up, they fill in their email, password, and hit “Create Account.” The form submits to `/api/auth/route.ts`, which hashes the password, creates a new user session or token, and redirects them to the dashboard. If any input is invalid, an inline error message explains the issue (e.g., “Password too short”).
+A new user visits the frontend and clicks “Sign Up.” The frontend calls `POST /api/auth/signup` with email and password. Supabase Auth handles account creation and returns a JWT. The frontend stores the JWT and calls `GET /api/events` to load an empty dashboard. The user clicks “Create Event,” triggering `POST /api/events` and then is directed to add invitations and guests via `POST /api/invitations` and `POST /api/guests`.
 
-Once authenticated, the user is taken to the `/dashboard` route. Here they see a sidebar or header defined by `dashboard/layout.tsx`, and the main panel pulls in static data from `data.json`. They can log out (if that control is present), but otherwise their entire session is managed by server-side cookies or tokens. Returning users go directly to Sign In, submit credentials, and upon success they land back on `/dashboard`. Any unauthorized access to `/dashboard` redirects back to Sign In.
+When ready to collect payment (e.g., for a premium template), the frontend calls `POST /api/payments/invoice`. The backend uses the Xendit SDK to generate an invoice and returns a payment link. Xendit sends a webhook to `POST /api/webhooks/xendit` once the invoice is paid. The backend updates the `payments` record and unlocks premium features for the user. Meanwhile, any guest opening a public invitation hits `GET /api/invitations/:id/public`. The backend first checks Redis cache; on a miss, it fetches from PostgreSQL, caches the result, and returns the invitation details to the client.
 
 ---
 
 ## 4. Core Features
 
-- **Sign-Up Page (`/app/sign-up/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Sign-In Page (`/app/sign-in/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Authentication API (`/app/api/auth/route.ts`)**: Handles both registration and login based on HTTP method, integrates password hashing (bcrypt) and session or JWT logic.
-- **Global Layout (`/app/layout.tsx` + `globals.css`)**: Shared header, footer, and CSS resets across all pages.
-- **Dashboard Layout (`/app/dashboard/layout.tsx` + `dashboard/theme.css`)**: Sidebar or top nav for authenticated flows, section-specific styling.
-- **Dashboard Page (`/app/dashboard/page.tsx`)**: Reads `data.json`, renders it as cards or tables.
-- **Static Data Source (`/app/dashboard/data.json`)**: Example dataset to demo dynamic rendering.
-- **TypeScript Configuration**: `tsconfig.json` with strict mode and path aliases (if any).
+- **Authentication & Authorization** 
+  • Sign-up, sign-in, password reset (Supabase Auth)  
+  • JWT validation middleware for protected routes  
+
+- **Event Management** 
+  • Create, read, update, delete events  
+  • Link events to invitations and guests  
+
+- **Invitation Management** 
+  • CRUD invitations (design template, event date/time, venue)  
+  • Public endpoint to view invitation details  
+
+- **Guest Management** 
+  • Add, update, remove guests per invitation  
+  • RSVP status tracking  
+
+- **Payment Processing** 
+  • Invoice creation (`/api/payments/invoice`) via Xendit Node SDK  
+  • Webhook handler (`/api/webhooks/xendit`) for payment status updates  
+  • Persist payment status in `payments` table  
+
+- **Caching Layer** 
+  • Redis integration for public invitation lookups  
+  • TTL-based cache invalidation  
+
+- **Data Layer** 
+  • Drizzle ORM schemas for users, events, invitations, guests, payments  
+  • Migration scripts and seed data setup  
+
+- **Validation & Documentation** 
+  • Input validation (Zod or Joi) for all endpoints  
+  • Centralized error handler  
+  • OpenAPI/Swagger spec for API contracts  
 
 ---
 
 ## 5. Tech Stack & Tools
 
-- **Framework**: Next.js (App Router) for file-based routing, SSR/SSG, and API routes.
-- **Language**: TypeScript for type safety.
-- **UI Library**: React 18 for component-based UI.
-- **Styling**: Plain CSS via `globals.css` (global reset) and `theme.css` (sectional styling). Can easily migrate to CSS Modules or Tailwind in the future.
-- **Backend**: Node.js runtime provided by Next.js API routes.
-- **Password Hashing**: bcrypt (npm package).
-- **Session/JWT**: NextAuth.js or custom JWT logic (to be decided in implementation).
-- **IDE & Dev Tools**: VS Code with ESLint, Prettier extensions. Optionally, Cursor.ai for AI-assisted coding.
+- **Runtime & Framework**: Node.js (v18+), Express.js  
+- **Language**: TypeScript  
+- **Authentication**: Supabase Auth (JWT-based)  
+- **Database**: Supabase PostgreSQL  
+- **ORM**: Drizzle ORM  
+- **Cache**: Redis (ioredis client)  
+- **Payment Gateway**: Xendit Node.js SDK  
+- **Validation**: Zod (or Joi)  
+- **API Documentation**: OpenAPI (Swagger)  
+- **Testing**: Jest, Supertest  
+- **Dev Tools**: Docker (for local Redis), ESLint, Prettier  
 
 ---
 
 ## 6. Non-Functional Requirements
 
-- **Performance**: Initial page load under 200 ms on a standard broadband connection. API responses under 300 ms.
-- **Security**:
-  - HTTPS only in production.
-  - Proper CORS, CSRF protection for API routes.
-  - Secure password storage (bcrypt with salt).
-  - No credentials or secrets checked into version control.
-- **Scalability**: Structure must support adding database integration, caching layers, and advanced auth flows without rewiring core app.
-- **Usability**: Forms should give real-time feedback on invalid input. Layout must be responsive (mobile > 320 px).
-- **Maintainability**: Code must adhere to TypeScript strict mode. Linting & formatting enforced by ESLint/Prettier.
+- **Performance**:  
+  • Public invitation endpoint latency < 200ms (95th percentile)  
+  • Backend response times for protected routes < 300ms  
+
+- **Scalability**:  
+  • Stateless Express instances behind a load balancer  
+  • Redis for horizontal scaling of read-heavy traffic  
+
+- **Security**:  
+  • HTTPS-only traffic  
+  • JWT verification on all protected routes  
+  • Input sanitization and validation to prevent injection  
+  • Secrets stored in environment variables (no hard-coded keys)  
+
+- **Reliability & Availability**:  
+  • Uptime target: 99.9%  
+  • Automatic retries for transient database or Xendit errors  
+
+- **Maintainability**:  
+  • Modular folder structure (routes, controllers, services, middleware, db)  
+  • End-to-end TypeScript type safety  
+
+- **Compliance**:  
+  • Data protection in line with GDPR for user personal data  
 
 ---
 
 ## 7. Constraints & Assumptions
 
-- **No Database**: Dashboard uses only `data.json`; real database integration is deferred.
-- **Node Version**: Requires Node.js >= 14.
-- **Next.js Version**: Built on Next.js 13+ App Router.
-- **Authentication**: Assumes availability of bcrypt or NextAuth.js at implementation time.
-- **Hosting**: Targets serverless or Node.js-capable hosting (e.g., Vercel, Netlify).
-- **Browser Support**: Modern evergreen browsers; no IE11 support required.
+- Supabase Auth and PostgreSQL are fully managed services (no self-hosted DB).  
+- Xendit API availability and regional restrictions apply.  
+- Redis is deployed in a highly available mode (master/replica) or managed cloud offering.  
+- The frontend will handle session-refresh and token storage (backend only verifies JWT).  
+- Invitations and events data volumes are moderate (< 1M records) in V1.  
 
 ---
 
 ## 8. Known Issues & Potential Pitfalls
 
-- **Static Data Limitation**: `data.json` is only for demo. A real API or database will be needed to avoid stale data.
-  *Mitigation*: Define a clear interface for data fetching so swapping to a live endpoint is trivial.
+- **Xendit Webhook Reliability**: Webhooks may be delayed or retried. Implement idempotency (store webhook IDs) to avoid duplicate processing.  
+- **Cache Invalidation**: If an invitation is updated, ensure the Redis cache is invalidated or refreshed.  
+- **JWT Expiry**: Tokens may expire during user sessions. Plan for token refresh flows on the frontend.  
+- **Rate Limits**: Supabase has API rate limits. Design retry logic and exponential back-off for Auth operations.  
+- **Database Migration Drift**: Keep migration scripts in version control and run them atomically to avoid schema mismatches.  
 
-- **Global CSS Conflicts**: Using global styles can lead to unintended overrides.
-  *Mitigation*: Plan to migrate to CSS Modules or utility-first CSS in Phase 2.
-
-- **API Route Ambiguity**: Single `/api/auth/route.ts` handling both sign-up and sign-in could get complex.
-  *Mitigation*: Clearly branch on HTTP method (`POST /register` vs. `POST /login`) or split into separate files.
-
-- **Lack of Testing**: No test suite means regressions can slip in.
-  *Mitigation*: Build a minimal Jest + React Testing Library setup in an early iteration.
-
-- **Error Handling Gaps**: Client and server must handle edge cases (network failures, malformed input).
-  *Mitigation*: Define a standard error response schema and show user-friendly messages.
 
 ---
 
-This PRD should serve as the single source of truth for the AI model or any developer generating the next set of technical documents: Tech Stack Doc, Frontend Guidelines, Backend Structure, App Flow, File Structure, and IDE Rules. It contains all functional and non-functional requirements with no ambiguity, enabling seamless downstream development.
+This PRD outlines all the requirements and clear boundaries for building the **Digital Invitation SaaS Backend**. With this as the single source of truth, subsequent technical docs (Tech Stack, File Structure, API Specs, Frontend Guidelines) can be drafted without ambiguity.

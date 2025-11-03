@@ -1,40 +1,53 @@
-# Codeguide Starter Fullstack
+# Digital Invitation SaaS Backend
 
-A modern web application starter template built with Next.js 15, featuring authentication, database integration, and dark mode support.
+A comprehensive backend SaaS for digital invitations built with Express.js, featuring authentication, payment processing, analytics, and multi-tenant architecture.
 
 ## Tech Stack
 
-- **Framework:** [Next.js 15](https://nextjs.org/) (App Router with Turbopack)
-- **Language:** TypeScript
-- **Authentication:** [Better Auth](https://better-auth.com/)
-- **Database:** [Drizzle ORM](https://orm.drizzle.team/) with PostgreSQL
-- **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
-- **UI Components:** [shadcn/ui](https://ui.shadcn.com/) (New York style)
-- **Theme System:** [next-themes](https://github.com/pacocoursey/next-themes)
-- **Icons:** [Lucide React](https://lucide.dev/)
+- **Runtime:** Node.js with TypeScript
+- **Framework:** [Express.js](https://expressjs.com/)
+- **Authentication:** [Supabase Auth](https://supabase.com/auth) with JWT validation
+- **Database:** [PostgreSQL](https://www.postgresql.org/) with [Supabase](https://supabase.com/)
+- **ORM:** [Drizzle ORM](https://orm.drizzle.team/)
+- **Cache:** [Redis](https://redis.io/)
+- **Payment Gateway:** [Xendit](https://www.xendit.co/)
+- **Validation:** [Zod](https://zod.dev/) & [Express Validator](https://express-validator.github.io/)
+- **Logging:** [Winston](https://github.com/winstonjs/winston)
+- **Security:** Helmet, CORS, Rate Limiting
+
+## Features
+
+- 🔐 **Secure Authentication** - Supabase Auth with JWT validation
+- 💳 **Payment Processing** - Xendit integration with multiple payment methods
+- 📊 **Analytics & Reporting** - Comprehensive event analytics
+- 🎫 **Multi-tenant Architecture** - Isolated user data and events
+- 📱 **QR Code Generation** - Digital invitation QR codes
+- 📧 **Guest Management** - RSVP tracking and guest lists
+- 🎨 **Template System** - Customizable invitation templates
+- 📈 **Subscription Management** - Tiered pricing plans
+- 🔄 **Real-time Updates** - Redis caching for fast responses
+- 📝 **Comprehensive Logging** - Winston with structured logs
 
 ## Prerequisites
 
 Before you begin, ensure you have the following:
 - Node.js 18+ installed
-- Docker and Docker Compose (for database setup)
-- Generated project documents from [CodeGuide](https://codeguide.dev/) for best development experience
+- PostgreSQL database (Supabase recommended)
+- Redis server
+- Xendit account for payment processing
+- Supabase project for authentication and database
 
 ## Getting Started
 
 1. **Clone the repository**
    ```bash
    git clone <repository-url>
-   cd codeguide-starter-fullstack
+   cd digital-invitation-saas-backend
    ```
 
 2. **Install dependencies**
    ```bash
    npm install
-   # or
-   yarn install
-   # or
-   pnpm install
    ```
 
 3. **Environment Variables Setup**
@@ -42,288 +55,215 @@ Before you begin, ensure you have the following:
      ```bash
      cp .env.example .env
      ```
-   - The default values work with Docker setup, modify as needed
+   - Configure your environment variables:
+     ```bash
+     # Database Configuration (Supabase)
+     DATABASE_URL=postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres
+     SUPABASE_URL=https://[PROJECT-REF].supabase.co
+     SUPABASE_ANON_KEY=[SUPABASE_ANON_KEY]
+     SUPABASE_SERVICE_ROLE_KEY=[SUPABASE_SERVICE_ROLE_KEY]
+     SUPABASE_JWT_SECRET=[SUPABASE_JWT_SECRET]
 
-4. **Start the development server**
+     # Redis Configuration
+     REDIS_URL=redis://localhost:6379
+
+     # Xendit Payment Gateway
+     XENDIT_SECRET_KEY=[XENDIT_SECRET_KEY]
+     XENDIT_PUBLIC_KEY=[XENDIT_PUBLIC_KEY]
+     XENDIT_WEBHOOK_TOKEN=[XENDIT_WEBHOOK_TOKEN]
+
+     # Server Configuration
+     PORT=3001
+     NODE_ENV=development
+     CORS_ORIGIN=http://localhost:3000
+     JWT_SECRET=[YOUR_JWT_SECRET]
+     ```
+
+4. **Database Setup**
+   ```bash
+   # Generate database migrations
+   npm run db:generate
+
+   # Push schema to database
+   npm run db:push
+
+   # Seed database with initial data
+   npm run db:seed
+   ```
+
+5. **Start the development server**
    ```bash
    npm run dev
-   # or
-   yarn dev
-   # or
-   pnpm dev
    ```
 
-5. **Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.**
+   The server will start on `http://localhost:3001`
 
-## Configuration
+## API Documentation
 
-### Option 1: Docker Setup (Recommended)
-1. **Start PostgreSQL with Docker:**
-   ```bash
-   npm run db:up
-   ```
-   This starts PostgreSQL in a Docker container with default credentials.
+### Authentication Endpoints
 
-2. **Push database schema:**
-   ```bash
-   npm run db:push
-   ```
+- `POST /api/auth/register` - Register new user
+- `POST /api/auth/login` - User login
+- `POST /api/auth/refresh` - Refresh access token
+- `POST /api/auth/logout` - User logout
+- `GET /api/auth/me` - Get current user
+- `PUT /api/auth/me` - Update user profile
 
-### Option 2: Local Database Setup
-1. Create a PostgreSQL database locally
-2. Update your environment variables in `.env`:
-   ```env
-   DATABASE_URL=postgresql://username:password@localhost:5432/database_name
-   POSTGRES_DB=your_database_name
-   POSTGRES_USER=your_username
-   POSTGRES_PASSWORD=your_password
-   ```
-3. Run database migrations:
-   ```bash
-   npm run db:push
-   ```
+### Event Management
 
-## Environment Variables
+- `GET /api/events` - Get user events (paginated)
+- `POST /api/events` - Create new event
+- `GET /api/events/:id` - Get event details
+- `PUT /api/events/:id` - Update event
+- `DELETE /api/events/:id` - Delete event
+- `POST /api/events/:id/publish` - Publish/unpublish event
+- `GET /api/events/:id/statistics` - Get event statistics
+- `POST /api/events/:id/duplicate` - Duplicate event
 
-Create a `.env` file in the root directory with the following variables:
+### Invitation Management
 
-```env
-# Database Configuration (defaults work with Docker)
-DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres
-POSTGRES_DB=postgres
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
+- `GET /api/invitations` - Get invitations for event
+- `POST /api/invitations` - Create invitation
+- `GET /api/invitations/:id` - Get invitation details
+- `PUT /api/invitations/:id` - Update invitation
+- `DELETE /api/invitations/:id` - Delete invitation
+- `POST /api/invitations/:id/send` - Mark as sent
+- `POST /api/invitations/bulk` - Bulk create invitations
+- `GET /api/invitations/:id/qr` - Generate QR code
 
-# Authentication
-BETTER_AUTH_SECRET=your_secret_key_here
-BETTER_AUTH_URL=http://localhost:3000
-NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:3000
+### Guest Management
+
+- `GET /api/guests` - Get guests for invitation
+- `POST /api/guests` - Create guest
+- `GET /api/guests/:id` - Get guest details
+- `PUT /api/guests/:id` - Update guest
+- `DELETE /api/guests/:id` - Delete guest
+- `POST /api/guests/:id/checkin` - Check in guest
+- `POST /api/guests/bulk-rsvp` - Bulk RSVP update
+
+### Public Access
+
+- `GET /api/public/invitations/:publicUrl` - Get public invitation
+- `POST /api/guests/public/:publicUrl/rsvp/:guestId` - Public RSVP
+
+### Payment & Subscriptions
+
+- `GET /api/payments/packages` - Get payment packages
+- `GET /api/payments` - Get user payments
+- `POST /api/payments` - Create payment
+- `GET /api/payments/subscription` - Get user subscription
+- `POST /api/payments/subscription/cancel` - Cancel subscription
+
+### Analytics
+
+- `GET /api/analytics/event/:eventId` - Get event analytics
+- `GET /api/analytics/event/:eventId/overview` - Get event overview
+- `GET /api/analytics/user/overview` - Get user analytics
+- `GET /api/analytics/export/event/:eventId` - Export analytics
+
+### Webhooks
+
+- `POST /api/webhooks/xendit` - Xendit payment webhook
+
+## Database Schema
+
+The application uses the following main tables:
+
+- `users` - User accounts (managed by Supabase Auth)
+- `events` - Event/invitation data
+- `invitations` - Individual invitation instances
+- `guests` - Guest responses and details
+- `payments` - Payment records
+- `subscriptions` - User subscription data
+- `payment_packages` - Available payment plans
+- `event_templates` - Invitation templates
+- `analytics` - Event analytics data
+
+## Development Scripts
+
+```bash
+# Development
+npm run dev          # Start development server with hot reload
+npm run build        # Build for production
+npm run start        # Start production server
+
+# Database
+npm run db:generate  # Generate Drizzle migrations
+npm run db:push      # Push schema to database
+npm run db:migrate   # Run database migrations
+npm run db:studio    # Open Drizzle Studio
+npm run db:seed      # Seed database with initial data
+npm run db:reset     # Reset database (dangerous!)
+
+# Quality
+npm run lint         # Run ESLint
+npm run lint:fix     # Fix linting issues
+npm run test         # Run tests
+npm run test:watch   # Run tests in watch mode
+
+# Docker
+npm run docker:build # Build Docker image
+npm run docker:up    # Start with Docker Compose
+npm run docker:down  # Stop Docker Compose
 ```
-
-## Features
-
-- 🔐 Authentication with Better Auth (email/password)
-- 🗄️ PostgreSQL Database with Drizzle ORM
-- 🎨 40+ shadcn/ui components (New York style)
-- 🌙 Dark mode with system preference detection
-- 🚀 App Router with Server Components and Turbopack
-- 📱 Responsive design with TailwindCSS v4
-- 🎯 Type-safe database operations
-- 🔒 Modern authentication patterns
-- 🐳 Full Docker support with multi-stage builds
-- 🚀 Production-ready deployment configuration
 
 ## Project Structure
 
 ```
-codeguide-starter-fullstack/
-├── app/                        # Next.js app router pages
-│   ├── globals.css            # Global styles with dark mode
-│   ├── layout.tsx             # Root layout with providers
-│   └── page.tsx               # Main page
-├── components/                # React components
-│   └── ui/                    # shadcn/ui components (40+)
-├── db/                        # Database configuration
-│   ├── index.ts              # Database connection
-│   └── schema/               # Database schemas
-├── docker/                    # Docker configuration
-│   └── postgres/             # PostgreSQL initialization
-├── hooks/                     # Custom React hooks
-├── lib/                       # Utility functions
-│   ├── auth.ts               # Better Auth configuration
-│   └── utils.ts              # General utilities
-├── auth-schema.ts            # Authentication schema
-├── docker-compose.yml        # Docker services configuration
-├── Dockerfile                # Application container definition
-├── drizzle.config.ts         # Drizzle configuration
-└── components.json           # shadcn/ui configuration
+src/
+├── config/          # Configuration files (Redis, Supabase, Xendit)
+├── middleware/      # Express middleware (auth, error handling)
+├── routes/          # API route handlers
+├── services/        # Business logic services
+├── utils/           # Utility functions (logger, validation)
+├── scripts/         # Database seeding and utilities
+└── types/           # TypeScript type definitions
+
+db/
+├── schema/          # Drizzle database schemas
+└── index.ts         # Database connection
+
+logs/               # Application logs (auto-created)
 ```
 
-## Database Integration
+## Security Features
 
-This starter includes modern database integration:
+- JWT-based authentication with Supabase
+- Request rate limiting
+- CORS configuration
+- Input validation and sanitization
+- SQL injection prevention with Drizzle ORM
+- Webhook signature verification
+- Secure headers with Helmet
 
-- **Drizzle ORM** for type-safe database operations
-- **PostgreSQL** as the database provider
-- **Better Auth** integration with Drizzle adapter
-- **Database migrations** with Drizzle Kit
+## Monitoring & Logging
 
-## Development Commands
-
-### Application
-- `npm run dev` - Start development server with Turbopack
-- `npm run build` - Build for production with Turbopack
-- `npm start` - Start production server
-- `npm run lint` - Run ESLint
-
-### Database
-- `npm run db:up` - Start PostgreSQL in Docker
-- `npm run db:down` - Stop PostgreSQL container
-- `npm run db:dev` - Start development PostgreSQL (port 5433)
-- `npm run db:dev-down` - Stop development PostgreSQL
-- `npm run db:push` - Push schema changes to database
-- `npm run db:generate` - Generate Drizzle migration files
-- `npm run db:studio` - Open Drizzle Studio (database GUI)
-- `npm run db:reset` - Reset database (drop all tables and recreate)
-
-### Styling with shadcn/ui
-- Pre-configured with 40+ shadcn/ui components in New York style
-- Components are fully customizable and use CSS variables for theming
-- Automatic dark mode support with next-themes integration
-- Add new components: `npx shadcn@latest add [component-name]`
-
-### Docker
-- `npm run docker:build` - Build application Docker image
-- `npm run docker:up` - Start full application stack (app + database)
-- `npm run docker:down` - Stop all containers
-- `npm run docker:logs` - View container logs
-- `npm run docker:clean` - Stop containers and clean up volumes
-
-## Docker Development
-
-### Quick Start with Docker
-```bash
-# Start the entire stack (recommended for new users)
-npm run docker:up
-
-# View logs
-npm run docker:logs
-
-# Stop everything
-npm run docker:down
-```
-
-### Development Workflow
-```bash
-# Option 1: Database only (develop app locally)
-npm run db:up          # Start PostgreSQL
-npm run dev            # Start Next.js development server
-
-# Option 2: Full Docker stack
-npm run docker:up      # Start both app and database
-```
-
-### Docker Services
-
-The `docker-compose.yml` includes:
-
-- **postgres**: Main PostgreSQL database (port 5432)
-- **postgres-dev**: Development database (port 5433) - use `--profile dev`
-- **app**: Next.js application container (port 3000)
-
-### Docker Profiles
-
-```bash
-# Start development database on port 5433
-docker-compose --profile dev up postgres-dev -d
-
-# Or use the npm script
-npm run db:dev
-```
+- Structured logging with Winston
+- Request logging with Morgan
+- Error tracking and reporting
+- Performance monitoring
+- Database query logging (development)
 
 ## Deployment
 
-### Production Deployment
+The application is containerized and ready for deployment:
 
-#### Option 1: Docker Compose (VPS/Server)
+```bash
+# Build Docker image
+docker build -t digital-invitation-saas-backend .
 
-1. **Clone and setup on your server:**
-   ```bash
-   git clone <your-repo>
-   cd codeguide-starter-fullstack
-   cp .env.example .env
-   ```
-
-2. **Configure environment variables:**
-   ```bash
-   # Edit .env with production values
-   DATABASE_URL=postgresql://postgres:your_secure_password@postgres:5432/postgres
-   POSTGRES_DB=postgres
-   POSTGRES_USER=postgres
-   POSTGRES_PASSWORD=your_secure_password
-   BETTER_AUTH_SECRET=your-very-secure-secret-key
-   BETTER_AUTH_URL=https://yourdomain.com
-   NEXT_PUBLIC_BETTER_AUTH_URL=https://yourdomain.com
-   ```
-
-3. **Deploy:**
-   ```bash
-   npm run docker:up
-   ```
-
-#### Option 2: Container Registry (AWS/GCP/Azure)
-
-1. **Build and push image:**
-   ```bash
-   # Build the image
-   docker build -t your-registry/codeguide-starter-fullstack:latest .
-   
-   # Push to registry
-   docker push your-registry/codeguide-starter-fullstack:latest
-   ```
-
-2. **Deploy using your cloud provider's container service**
-
-#### Option 3: Vercel + External Database
-
-1. **Deploy to Vercel:**
-   ```bash
-   npm i -g vercel
-   vercel
-   ```
-
-2. **Add environment variables in Vercel dashboard:**
-   - `DATABASE_URL`: Your managed PostgreSQL connection string
-   - `BETTER_AUTH_SECRET`: Generate a secure secret
-   - `BETTER_AUTH_URL`: Your Vercel deployment URL
-
-3. **Setup database:**
-   ```bash
-   # Push schema to your managed database
-   npm run db:push
-   ```
-
-### Environment Variables for Production
-
-```env
-# Required for production
-DATABASE_URL=postgresql://user:password@host:port/database
-BETTER_AUTH_SECRET=generate-a-very-secure-32-character-key
-BETTER_AUTH_URL=https://yourdomain.com
-
-# Optional optimizations
-NODE_ENV=production
+# Run with Docker Compose
+docker-compose up -d
 ```
-
-### Production Considerations
-
-- **Database**: Use managed PostgreSQL (AWS RDS, Google Cloud SQL, etc.)
-- **Security**: Generate strong secrets, use HTTPS
-- **Performance**: Enable Next.js output: 'standalone' for smaller containers
-- **Monitoring**: Add logging and health checks
-- **Backup**: Regular database backups
-- **SSL**: Terminate SSL at load balancer or reverse proxy
-
-### Health Checks
-
-The application includes basic health checks. You can extend them:
-
-```dockerfile
-# In Dockerfile, add health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:3000/api/health || exit 1
-```
-
-## AI Coding Agent Integration
-
-This starter is optimized for AI coding agents:
-
-- **Clear file structure** and naming conventions
-- **TypeScript integration** with proper type definitions
-- **Modern authentication** patterns
-- **Database schema** examples
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-# codeguide-starter-fullstack
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## License
+
+This project is licensed under the MIT License - see the LICENSE file for details.
